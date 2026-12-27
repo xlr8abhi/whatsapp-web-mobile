@@ -1,4 +1,4 @@
-# WhatsApp Web Mobile
+# PocketChat for WhatsApp Web
 
 A Firefox extension that turns `https://web.whatsapp.com/` into a one-handed phone
 layout for **Firefox for Android**.
@@ -45,4 +45,6 @@ covers how it works and what is left to do.
   modified app, but WhatsApp does not support changing its pages.
 - **Calls** are out of scope. Use the WhatsApp app.
 
-Not affiliated with WhatsApp or Meta. The name and logo belong to them.
+Released under the [MIT License](LICENSE).
+
+Unofficial. Not affiliated with WhatsApp or Meta; the WhatsApp name belongs to them.

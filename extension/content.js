@@ -514,9 +514,8 @@
     row.type = "button";
     const iconSvg = realBtn.querySelector("svg");
     row.innerHTML =
-      '<span class="wa-mobile-dialpad-icon">' +
-      (iconSvg ? iconSvg.outerHTML : "") +
-      '</span><span class="wa-mobile-dialpad-label">Phone number</span>';
+      '<span class="wa-mobile-dialpad-icon"></span><span class="wa-mobile-dialpad-label">Phone number</span>';
+    if (iconSvg) row.firstChild.appendChild(iconSvg.cloneNode(true));
     row.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
