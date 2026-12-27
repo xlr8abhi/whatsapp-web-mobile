@@ -27,6 +27,8 @@
 | `data-wa-mobile-nav-hidden` | A bottom bar entry to hide |
 | `data-wa-mobile-inset` | A page section whose side margins are trimmed to 14px |
 | `data-wa-mobile-shift` | How far a popup was moved to fit |
+| `data-wa-mobile-fetching-dp` on `<html>` | Hides `#app` while fetching an HQ profile photo behind the avatar dialog |
+| `data-wa-mobile-skip-chat` on `<html>` | Hides `#main` while closing avatar-opened Contact Info straight back to the list |
 
 **Drawers.** WhatsApp puts most other screens in drawers beside the chat:
 
@@ -42,7 +44,27 @@ Closed drawers stay in the page, so they have to be hidden or they take up space
 an info card first, tries a second time if the first Escape only cancelled a reply, and
 shows the list anyway if the chat will not close. It must not send a second Escape while
 WhatsApp is asking something ("Discard selection?"), because that dismisses the question.
-An extra history entry lets the phone's Back do the same.
+A capture-phase `popstate` handler with `stopImmediatePropagation()` ensures the phone's
+Back closes the full-screen avatar viewer, avatar dialog, or any open WhatsApp
+`[role="dialog"]` without also navigating the underlying page back. When Contact Info is
+opened from the avatar dialog's Info button, closing it skips the chat page and returns
+straight to the chat list.
+
+**Avatar preview & HQ DP.** Tapping a chat row's avatar in the list intercepts
+`pointerdown`/`mousedown`/`pointerup`/`mouseup`/`click` (without blocking scroll) and
+opens `#wa-mobile-avatar-modal` immediately with the thumbnail. In the background (with
+`#app` hidden by `opacity: 0`), `fetchHqAvatar()` opens the chat, Contact Info, and the
+official **View photo** viewer, caches the loaded `blob:` image as a `data:` URL, swaps
+it into the dialog, and cleans up. Tapping the image opens `#wa-mobile-avatar-fullscreen`.
+
+**GIFs & Camera.** `syncGifs()` marks chat GIF `<video>` elements `muted`, `loop`,
+`playsInline`, `autoplay` and calls `.play()` once per `src` so they do not stay black on
+Firefox for Android. `syncCameraSwitch()` adds a front/rear toggle button whenever a live
+non-chat camera stream is active, stopping the previous track before opening the new one.
+
+**New chat dialpad.** The header `Phone number` button in `new-chat-drawer` is hidden with
+CSS, and `syncNewChatDialpad()` inserts a matching row above `Message yourself` that
+forwards clicks to it.
 
 **Bottom bar.** Entries are hidden by name, in `HIDDEN_NAV`. The names are English. They
 are hidden, not removed, because WhatsApp manages those elements itself.
@@ -62,12 +84,20 @@ WhatsApp's dark theme.
 | Single-pane layout, bottom bar | Working on the phone |
 | Desktop identity on Android | Working on the phone |
 | Installed app with dark status bar | Working on the phone |
-| Send screen for photos | Measured on the phone |
+| Send screen for photos and GIFs (full-width centered caption) | Verified on the phone |
+| Modal dialogs (compact mobile width, Create poll inline header Send & shrink-wrap) | Verified on the phone |
+| Floating emoji picker (Text status & Send screen) | Verified on the phone |
+| Text status default font size (`32px`) | Verified on the phone |
+| New chat `Phone number` row above `Message yourself` | Verified on the phone |
+| Sent/received GIF auto-play & loop | Verified on the phone |
+| Avatar quick-preview dialog, silent HQ DP (`640×640`), full-screen viewer, Back & Info flow | Working on the phone |
+| Device Back for WhatsApp modals (without backing underlying page) | Working on the phone |
 | Back that waits for WhatsApp's questions | Tested on a mock page, needs checking on the phone |
 | Keyboard only on tap, paperclip menu | Tested on a mock page, needs checking on the phone |
 | Home screen icon | Needs checking on the phone |
+| Camera front/rear switch button | Added, needs checking on the phone |
 | Message and chat menus by touch (they rely on hover on a computer) | Not tested |
-| Voice notes, documents, polls, locations, contact cards | Not tested |
+| Voice notes, documents, locations, contact cards | Not tested |
 | Your own status | Not tested |
 | Signing by Mozilla, for a permanent install | To do |
 | Light theme colour for the installed app | To do |

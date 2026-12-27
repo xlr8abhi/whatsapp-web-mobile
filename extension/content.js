@@ -20,6 +20,9 @@
   // Last seen state, to tell which of a chat and a left drawer opened last.
   let leftWasOpen = false;
   let lastTitle = "";
+  // True when Contact/Group Info was opened from the avatar dialog's "i" button,
+  // so closing Info returns straight to the chat list instead of the chat page.
+  let infoOpenedFromAvatar = false;
 
   function ensureViewportMeta() {
     let meta = document.querySelector('meta[name="viewport"]');
@@ -107,10 +110,45 @@
     }, 400);
   }
 
+  async function closeInfoAndChat() {
+    ROOT.setAttribute("data-wa-mobile-skip-chat", "");
+    try {
+      if (infoCard()) {
+        closeInfoCard();
+        await waitFor(() => !infoCard(), 800, 40);
+      }
+      await sleep(120);
+      if (chatHeader()) {
+        pressEscape(document.querySelector("#main") || document.body);
+        if (!(await waitFor(() => !chatHeader(), 400, 40))) {
+          pressEscape(document.querySelector("#main") || document.body);
+          await waitFor(() => !chatHeader(), 500, 40);
+        }
+      }
+      if (chatHeader()) hiddenChat = chatTitle();
+    } finally {
+      ROOT.removeAttribute("data-wa-mobile-skip-chat");
+      syncPane();
+    }
+  }
+
   function goBack() {
+    if (document.getElementById("wa-mobile-avatar-fullscreen")) {
+      closeAvatarFullscreen();
+      return;
+    }
+    if (document.getElementById("wa-mobile-avatar-modal")) {
+      closeAvatarModal();
+      return;
+    }
     if (infoCard()) {
-      closeInfoCard();
-      setTimeout(ensureHistoryGuard, 150);
+      if (infoOpenedFromAvatar) {
+        infoOpenedFromAvatar = false;
+        closeInfoAndChat();
+      } else {
+        closeInfoCard();
+        setTimeout(ensureHistoryGuard, 150);
+      }
     } else {
       closeChat();
     }
@@ -161,6 +199,7 @@
   }
 
   function syncPane() {
+    if (dpFetchActive) return;
     const open = Boolean(chatHeader());
     if (hiddenChat !== null && (!open || chatTitle() !== hiddenChat)) {
       hiddenChat = null;
@@ -173,9 +212,13 @@
 
       if (pane === "chat") {
         ensureHistoryGuard();
-      } else if (historyGuard) {
-        historyGuard = false;
-        history.back();
+      } else {
+        infoOpenedFromAvatar = false;
+        if (historyGuard) {
+          historyGuard = false;
+          ignoringPopstate++;
+          history.back();
+        }
       }
     }
 
@@ -396,11 +439,607 @@
     quietTextBoxes();
   }
 
-  window.addEventListener("popstate", () => {
-    if (pane !== "chat") return; // our own history.back() above
-    historyGuard = false;
-    ensureHistoryGuard(); // so a quick second Back does not leave WhatsApp
-    goBack();
+  // Capture phase + stopImmediatePropagation so WhatsApp's own popstate handler
+  // does not also navigate the underlying page back when we close a dialog/modal.
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      if (ignoringPopstate > 0) {
+        ignoringPopstate--;
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (document.getElementById(AVATAR_FS_ID)) {
+        fsHistoryGuard = false;
+        e.stopImmediatePropagation();
+        closeAvatarFullscreen(true);
+        return;
+      }
+      if (document.getElementById(AVATAR_MODAL_ID)) {
+        modalHistoryGuard = false;
+        e.stopImmediatePropagation();
+        closeAvatarModal(false, true);
+        return;
+      }
+      const waDialog = activeWaDialog();
+      if (waDialog) {
+        waDialogHistoryGuard = false;
+        e.stopImmediatePropagation();
+        closeWaDialog(waDialog);
+        return;
+      }
+      if (pane !== "chat") return; // our own history.back() above
+      historyGuard = false;
+      ensureHistoryGuard(); // so a quick second Back does not leave WhatsApp
+      goBack();
+    },
+    true
+  );
+
+  // --- Sent/received GIFs: Firefox for Android leaves GIF <video> paused at readyState 0 ---
+  function syncGifs() {
+    for (const v of document.querySelectorAll('#main [data-testid="chat_thread_gif_video"] video')) {
+      const src = v.currentSrc || v.src || "";
+      if (!src || v.dataset.waMobileGifSrc === src) continue;
+      v.dataset.waMobileGifSrc = src;
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.autoplay = true;
+      if (v.paused && v.readyState === 0) v.play().catch(() => {});
+    }
+  }
+
+  // --- New chat drawer: place a Phone number row above "Message yourself" ---
+  const DIALPAD_ROW_ID = "wa-mobile-dialpad-row";
+  function syncNewChatDialpad() {
+    const drawer = document.querySelector('[data-testid="new-chat-drawer"]');
+    if (!drawer) return;
+    const realBtn = drawer.querySelector('header button[aria-label="Phone number"]');
+    const meRow = drawer.querySelector('[data-testid="message-yourself-row"]');
+    if (!realBtn || !meRow) return;
+    if (drawer.querySelector(`#${DIALPAD_ROW_ID}`)) return;
+
+    const row = document.createElement("button");
+    row.id = DIALPAD_ROW_ID;
+    row.type = "button";
+    const iconSvg = realBtn.querySelector("svg");
+    row.innerHTML =
+      '<span class="wa-mobile-dialpad-icon">' +
+      (iconSvg ? iconSvg.outerHTML : "") +
+      '</span><span class="wa-mobile-dialpad-label">Phone number</span>';
+    row.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      realBtn.click();
+    });
+
+    const anchor = meRow.parentElement && meRow.parentElement.parentElement ? meRow.parentElement : meRow;
+    anchor.parentElement.insertBefore(row, anchor);
+  }
+
+  // --- Camera: add a front/rear switch button when "Take photo" video stream is active ---
+  const CAM_SWITCH_ID = "wa-mobile-cam-switch-btn";
+  let camFacing = "environment";
+  let switchingCam = false;
+
+  function activeCameraVideo() {
+    for (const v of document.querySelectorAll("video")) {
+      if (v.closest("#main") || v.closest('[data-testid="chat_thread_gif_video"]')) continue;
+      const stream = v.srcObject || (v.wrappedJSObject && v.wrappedJSObject.srcObject);
+      if (!stream || typeof stream.getVideoTracks !== "function") continue;
+      const tracks = stream.getVideoTracks();
+      if (tracks.length && tracks[0].readyState === "live" && v.getBoundingClientRect().width > 120) {
+        return v;
+      }
+    }
+    return null;
+  }
+
+  async function switchCamera() {
+    if (switchingCam) return;
+    const video = activeCameraVideo();
+    if (!video || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    switchingCam = true;
+    try {
+      const oldStream = video.srcObject || (video.wrappedJSObject && video.wrappedJSObject.srcObject);
+      const oldTrack = oldStream && oldStream.getVideoTracks && oldStream.getVideoTracks()[0];
+      const settings = oldTrack && oldTrack.getSettings ? oldTrack.getSettings() : {};
+      const current = settings.facingMode || camFacing;
+      const next = current === "user" ? "environment" : "user";
+
+      if (oldStream && oldStream.getTracks) {
+        for (const t of oldStream.getTracks()) t.stop();
+      }
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: next } },
+        audio: false,
+      });
+      camFacing = next;
+      if (video.wrappedJSObject) {
+        video.wrappedJSObject.srcObject = newStream;
+      } else {
+        video.srcObject = newStream;
+      }
+      video.style.transform = next === "user" ? "scaleX(-1)" : "";
+      video.play().catch(() => {});
+    } catch {
+      // Leave camera untouched if the requested facing mode is unavailable.
+    } finally {
+      switchingCam = false;
+    }
+  }
+
+  function syncCameraSwitch() {
+    const video = activeCameraVideo();
+    let btn = document.getElementById(CAM_SWITCH_ID);
+    if (!video) {
+      if (btn) btn.remove();
+      return;
+    }
+    if (btn) return;
+    btn = document.createElement("button");
+    btn.id = CAM_SWITCH_ID;
+    btn.type = "button";
+    btn.setAttribute("aria-label", "Switch camera");
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">' +
+      '<path d="M20 5h-3.17L15 3H9L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-5 11.5V14H9v2.5L5.5 13 9 9.5V12h6V9.5l3.5 3.5-3.5 3.5z"/>' +
+      "</svg>";
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      switchCamera();
+    });
+    document.body.appendChild(btn);
+  }
+
+  // --- Chat avatar quick-preview dialog (like WhatsApp Android) ---
+  const AVATAR_MODAL_ID = "wa-mobile-avatar-modal";
+  const AVATAR_FS_ID = "wa-mobile-avatar-fullscreen";
+  const hqAvatarCache = new Map();
+  let dpFetchActive = false;
+  let dpFetchToken = 0;
+  let activeViewerImg = null;
+  let modalHistoryGuard = false;
+  let fsHistoryGuard = false;
+  let waDialogHistoryGuard = false;
+  let ignoringPopstate = 0;
+
+  // Any visible WhatsApp modal dialog (excluding our own avatar modal/fullscreen).
+  function activeWaDialog() {
+    const els = [
+      ...document.querySelectorAll('[role="dialog"], [role="alertdialog"]'),
+    ].filter(
+      (el) =>
+        el.id !== AVATAR_MODAL_ID &&
+        el.id !== AVATAR_FS_ID &&
+        el.getBoundingClientRect().width > 0
+    );
+    return els.length ? els[els.length - 1] : null;
+  }
+
+  function closeWaDialog(dialog) {
+    const btn = dialog.querySelector(
+      'button[aria-label="Close"], [role="button"][aria-label="Close"], button[aria-label="Back"], button[aria-label="Cancel"]'
+    );
+    if (btn) btn.click();
+    else pressEscape(dialog);
+  }
+
+  function syncWaDialogGuard() {
+    if (dpFetchActive) return;
+    const open = Boolean(activeWaDialog());
+    if (open && !waDialogHistoryGuard) {
+      waDialogHistoryGuard = true;
+      history.pushState({ waMobileDialog: true }, "");
+    } else if (!open && waDialogHistoryGuard) {
+      waDialogHistoryGuard = false;
+      ignoringPopstate++;
+      history.back();
+    }
+  }
+
+  function popGuard(flag) {
+    if (!flag) return;
+    ignoringPopstate++;
+    history.back();
+  }
+
+  function closeAvatarFullscreen(fromPopstate = false) {
+    const fs = document.getElementById(AVATAR_FS_ID);
+    if (fs) fs.remove();
+    if (fsHistoryGuard) {
+      fsHistoryGuard = false;
+      if (!fromPopstate) popGuard(true);
+    }
+  }
+
+  function showAvatarFullscreen(name, imgSrc) {
+    closeAvatarFullscreen();
+    if (!fsHistoryGuard) {
+      fsHistoryGuard = true;
+      history.pushState({ waMobileFs: true }, "");
+    }
+    const fs = document.createElement("div");
+    fs.id = AVATAR_FS_ID;
+    fs.setAttribute("role", "dialog");
+    fs.setAttribute("aria-label", name || "Profile photo");
+
+    const header = document.createElement("div");
+    header.className = "wa-avatar-fs-header";
+    const backBtn = document.createElement("button");
+    backBtn.type = "button";
+    backBtn.setAttribute("aria-label", "Back");
+    backBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">' +
+      '<path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>' +
+      "</svg>";
+    backBtn.addEventListener("click", () => closeAvatarFullscreen());
+
+    const title = document.createElement("span");
+    title.textContent = name || "";
+    header.append(backBtn, title);
+
+    const body = document.createElement("div");
+    body.className = "wa-avatar-fs-body";
+    const img = document.createElement("img");
+    img.src = imgSrc;
+    img.alt = name || "";
+    body.appendChild(img);
+    body.addEventListener("click", (e) => {
+      if (e.target === body) closeAvatarFullscreen();
+    });
+
+    fs.append(header, body);
+    document.body.appendChild(fs);
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function waitFor(fn, timeoutMs = 4000, stepMs = 60) {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const value = fn();
+      if (value) return value;
+      await sleep(stepMs);
+    }
+    return null;
+  }
+
+  function findViewerOverlay(img) {
+    for (let el = img; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (cs.position === "fixed" && (parseInt(cs.zIndex, 10) || 0) >= 400) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  async function blobImgToDataUrl(img) {
+    try {
+      const res = await fetch(img.src);
+      const blob = await res.blob();
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      return canvas.toDataURL("image/jpeg", 0.92);
+    }
+  }
+
+  function closeViewerIfOpen(viewerImg) {
+    const overlay = viewerImg ? findViewerOverlay(viewerImg) : null;
+    const closeBtn =
+      overlay && overlay.querySelector('button[aria-label="Close"], [role="button"][aria-label="Close"]');
+    if (closeBtn) closeBtn.click();
+    else if (viewerImg) pressEscape(viewerImg);
+  }
+
+  function clickChatRow(row) {
+    const target =
+      row.querySelector('[data-testid="cell-frame-container"] > div:nth-child(2)') ||
+      row.querySelector("span[title]") ||
+      row;
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    target.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    target.click();
+  }
+
+  async function fetchHqAvatar(row, thumbSrc, imgEl, token) {
+    if (!thumbSrc) return;
+    if (hqAvatarCache.has(thumbSrc)) {
+      imgEl.src = hqAvatarCache.get(thumbSrc);
+      return;
+    }
+
+    const cancelled = () => token !== dpFetchToken;
+    dpFetchActive = true;
+    ROOT.setAttribute("data-wa-mobile-fetching-dp", "");
+    let viewerImg = null;
+    let openedChat = false;
+    let openedDrawer = false;
+
+    try {
+      const prevBlobs = new Set(
+        [...document.querySelectorAll('img[src^="blob:"]')].map((i) => i.src)
+      );
+
+      // 1. Open chat via official path.
+      openedChat = true;
+      clickChatRow(row);
+      const infoBtn = await waitFor(() =>
+        document.querySelector('#main [data-testid="conversation-info-header-button"]')
+      );
+      if (!infoBtn || cancelled()) return;
+
+      // 2. Open Contact/Group Info drawer.
+      openedDrawer = true;
+      infoBtn.click();
+      const viewPhotoBtn = await waitFor(() =>
+        document.querySelector(
+          '[data-testid="drawer-right"] button[aria-label="View photo"], [data-testid="drawer-right"] [role="button"][aria-label="View photo"]'
+        )
+      );
+      if (!viewPhotoBtn || cancelled()) return;
+
+      // 3. Open official HQ photo viewer and grab the loaded blob image.
+      viewPhotoBtn.click();
+      viewerImg = await waitFor(() => {
+        for (const i of document.querySelectorAll('img[src^="blob:"]')) {
+          if (prevBlobs.has(i.src)) continue;
+          if (i.complete && i.naturalWidth >= 150) return i;
+        }
+        return null;
+      }, 5000);
+      activeViewerImg = viewerImg;
+      if (!viewerImg || cancelled()) return;
+
+      const dataUrl = await blobImgToDataUrl(viewerImg);
+      if (!dataUrl || cancelled()) return;
+
+      hqAvatarCache.set(thumbSrc, dataUrl);
+      if (imgEl.isConnected) imgEl.src = dataUrl;
+    } catch {
+      // Keep the thumbnail if anything fails.
+    } finally {
+      if (token === dpFetchToken) {
+        if (viewerImg) {
+          closeViewerIfOpen(viewerImg);
+          await sleep(120);
+        }
+        if (openedDrawer && infoCard()) {
+          closeInfoCard();
+          await waitFor(() => !infoCard(), 600, 50);
+          await sleep(100);
+        }
+        if (openedChat && chatHeader()) {
+          pressEscape(document.querySelector("#main") || document.body);
+          if (!(await waitFor(() => !chatHeader(), 400, 50))) {
+            pressEscape(document.querySelector("#main") || document.body);
+            await waitFor(() => !chatHeader(), 500, 50);
+          }
+        }
+        dpFetchActive = false;
+        activeViewerImg = null;
+        ROOT.removeAttribute("data-wa-mobile-fetching-dp");
+        syncPane();
+      }
+    }
+  }
+
+  function closeAvatarModal(keepBackground = false, fromPopstate = false) {
+    const hadFs = fsHistoryGuard;
+    fsHistoryGuard = false;
+    closeAvatarFullscreen(true);
+    const modal = document.getElementById(AVATAR_MODAL_ID);
+    if (modal) modal.remove();
+    const hadModal = modalHistoryGuard;
+    modalHistoryGuard = false;
+    if (keepBackground) {
+      // User tapped Message or Info: reuse the modal's history entry for the chat
+      // instead of calling history.go(-1) concurrently with opening the chat.
+      if (hadModal && !historyGuard) historyGuard = true;
+      if (hadFs) {
+        ignoringPopstate++;
+        history.back();
+      }
+      if (activeViewerImg) {
+        closeViewerIfOpen(activeViewerImg);
+        activeViewerImg = null;
+      }
+      dpFetchToken++;
+      dpFetchActive = false;
+      ROOT.removeAttribute("data-wa-mobile-fetching-dp");
+    } else {
+      const toPop = (hadFs ? 1 : 0) + (hadModal && !fromPopstate ? 1 : 0);
+      if (toPop > 0) {
+        // history.go(-N) fires a single popstate event.
+        ignoringPopstate++;
+        history.go(-toPop);
+      }
+    }
+  }
+
+  function openChatRow(row, openInfo) {
+    clickChatRow(row);
+    if (!openInfo) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const infoBtn = document.querySelector(
+        '#main [data-testid="conversation-info-header-button"], #main [data-testid="conversation-info-header-content"]'
+      );
+      if (infoBtn) {
+        clearInterval(timer);
+        if (!infoCard()) setTimeout(() => infoBtn.click(), 80);
+      } else if (Date.now() - started > 3000) {
+        clearInterval(timer);
+      }
+    }, 60);
+  }
+
+  function showAvatarModal(row, name, imgSrc) {
+    closeAvatarModal();
+    const modal = document.createElement("div");
+    modal.id = AVATAR_MODAL_ID;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-label", name || "Contact photo");
+
+    const card = document.createElement("div");
+    card.className = "wa-avatar-card";
+
+    const media = document.createElement("div");
+    media.className = "wa-avatar-media";
+    let imgEl = null;
+    if (imgSrc) {
+      imgEl = document.createElement("img");
+      imgEl.src = hqAvatarCache.get(imgSrc) || imgSrc;
+      imgEl.alt = name || "";
+      imgEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showAvatarFullscreen(name, imgEl.currentSrc || imgEl.src);
+      });
+      media.appendChild(imgEl);
+    } else {
+      const initials = document.createElement("div");
+      initials.className = "wa-avatar-initials";
+      initials.textContent = (name || "?")
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0] || "")
+        .join("")
+        .toUpperCase();
+      media.appendChild(initials);
+    }
+
+    const title = document.createElement("div");
+    title.className = "wa-avatar-title";
+    title.textContent = name || "";
+    media.appendChild(title);
+
+    const actions = document.createElement("div");
+    actions.className = "wa-avatar-actions";
+
+    const msgBtn = document.createElement("button");
+    msgBtn.type = "button";
+    msgBtn.setAttribute("aria-label", "Message");
+    msgBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">' +
+      '<path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>' +
+      "</svg>";
+    msgBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      infoOpenedFromAvatar = false;
+      closeAvatarModal(true);
+      if (infoCard()) closeInfoCard();
+      openChatRow(row, false);
+    });
+
+    const infoBtn = document.createElement("button");
+    infoBtn.type = "button";
+    infoBtn.setAttribute("aria-label", "Info");
+    infoBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">' +
+      '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>' +
+      "</svg>";
+    infoBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      infoOpenedFromAvatar = true;
+      closeAvatarModal(true);
+      openChatRow(row, true);
+    });
+
+    actions.append(msgBtn, infoBtn);
+    card.append(media, actions);
+    modal.appendChild(card);
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeAvatarModal();
+    });
+    document.body.appendChild(modal);
+    if (!modalHistoryGuard) {
+      modalHistoryGuard = true;
+      history.pushState({ waMobileModal: true }, "");
+    }
+
+    if (imgEl && !hqAvatarCache.has(imgSrc)) {
+      const token = ++dpFetchToken;
+      fetchHqAvatar(row, imgSrc, imgEl, token);
+    }
+  }
+
+  const AVATAR_HIT = '#pane-side [data-testid="cell-frame-container"] > div:first-child';
+  let avatarDown = null;
+
+  // WhatsApp opens chats on pointerdown/mousedown, not just click. Stop those on the
+  // avatar without calling preventDefault on pointerdown so list scrolling still works.
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+    document.addEventListener(
+      type,
+      (e) => {
+        if (pane !== "list") return;
+        if (!e.target.closest(AVATAR_HIT)) return;
+        if (type === "pointerdown") avatarDown = { x: e.clientX, y: e.clientY };
+        if (type === "mousedown" || type === "mouseup") e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true
+    );
+  }
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (pane !== "list") return;
+      const avatarBox = e.target.closest(AVATAR_HIT);
+      if (!avatarBox) return;
+      const down = avatarDown;
+      avatarDown = null;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) return;
+      const row = avatarBox.closest(CHAT_ROW);
+      if (!row) return;
+      const img = avatarBox.querySelector("img");
+      const rawSrc = img ? img.currentSrc || img.src || "" : "";
+      const imgSrc = rawSrc && !rawSrc.startsWith("data:image/gif") ? rawSrc : "";
+      const titleEl = row.querySelector("span[title]");
+      const name = titleEl ? titleEl.getAttribute("title") : "";
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      showAvatarModal(row, name, imgSrc);
+    },
+    true
+  );
+
+  // Closing Contact Info via its own header button when opened from avatar "i"
+  // should also skip the chat page and return straight to the chat list.
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!infoOpenedFromAvatar || !e.isTrusted) return;
+      const btn = e.target.closest('[data-testid="drawer-right"] header :is(button, [role="button"])');
+      if (!btn) return;
+      infoOpenedFromAvatar = false;
+      closeInfoAndChat();
+    },
+    true
+  );
+
+  // Close avatar viewer/preview on real user Escape (ignore our synthetic Escape in fetchHqAvatar).
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !e.isTrusted) return;
+    if (document.getElementById(AVATAR_FS_ID)) closeAvatarFullscreen();
+    else if (document.getElementById(AVATAR_MODAL_ID)) closeAvatarModal();
   });
 
   // Reopening the chat we are hiding changes nothing in the page, so watch for the tap.
@@ -418,11 +1057,19 @@
   ensureViewportMeta();
   syncPane();
   syncNav();
+  syncGifs();
+  syncNewChatDialpad();
+  syncCameraSwitch();
+  syncWaDialogGuard();
   scheduleLayoutFixes();
 
   new MutationObserver(() => {
     syncPane();
     syncNav();
+    syncGifs();
+    syncNewChatDialpad();
+    syncCameraSwitch();
+    syncWaDialogGuard();
     if (TOUCH) quietTextBoxes();
     scheduleLayoutFixes();
   }).observe(document.body, {

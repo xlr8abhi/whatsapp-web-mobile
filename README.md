@@ -14,9 +14,14 @@ is not modified.
   phone's own Back works too.
 - **Bottom bar** with Chats, Status and profile. Channels, Communities, Meta AI and Media
   are hidden.
-- **Phone-sized** chat header, messages, albums, status viewer, send screen, settings and
-  contact info.
-- **Menus and popups** that would open off the side are moved back on screen.
+- **Phone-sized** chat header, messages, albums, status viewer, send screen, settings,
+  contact info, polls, and modal dialogs.
+- **Chat avatar preview:** tap a photo in the chat list for a quick-preview dialog that
+  loads the full-resolution photo silently in the background, opens it full-screen on
+  tap, and jumps straight to Contact Info (skipping the chat page on Back).
+- **Menus, popups, and emoji pickers** that would open off the side are moved back on screen.
+- **GIFs** auto-play and loop inside chats, and the GIF caption bar is full width and centered.
+- **Camera switch** button lets you toggle front and rear cameras when taking a photo.
 - **Keyboard** opens only when you tap a text box.
 - **Installs as an app** from Firefox's menu, with a dark status bar and its own icon.
 
