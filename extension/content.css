@@ -623,14 +623,6 @@ html[data-wa-mobile-skip-chat] div[data-testid="wa-web-main-screen"] > div > div
   pointer-events: none !important;
 }
 
-/* Hide the entire WhatsApp app behind the avatar modal during background HQ DP fetch
-   so chat, Contact Info, and the photo viewer never flash on screen.
-   Opacity (not display:none) keeps layout and image loading working. */
-html[data-wa-mobile-fetching-dp] #app {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
 /* --- FULLSCREEN AVATAR VIEWER --- */
 #wa-mobile-avatar-fullscreen {
   position: fixed;

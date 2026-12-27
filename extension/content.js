@@ -3,8 +3,10 @@
 
   const ROOT = document.documentElement;
   const BACK_BTN_ID = "wa-mobile-back-btn";
+  // Chat lists: the main one, and Archived, which opens in the left drawer.
+  const CHAT_LISTS = ':is(#pane-side, [data-testid="archived-chatlist"])';
   const CHAT_ROW =
-    '#pane-side :is([role="row"], [role="listitem"], [data-testid^="list-item"], [data-testid="cell-frame-container"])';
+    CHAT_LISTS + ' :is([role="row"], [role="listitem"], [data-testid^="list-item"], [data-testid="cell-frame-container"])';
 
   // Bottom bar entries to leave out. Labels are WhatsApp's English ones; the
   // second pattern covers internal names, for buttons without a label.
@@ -94,23 +96,57 @@
       ),
     ].some((el) => el.getBoundingClientRect().width > 0);
 
-  function closeChat(attempt = 1) {
+  const archivedList = () => document.querySelector('[data-testid="archived-chatlist"]');
+
+  // With Archived open, Escape closes it before the chat, so ask WhatsApp to close just
+  // the chat. This is its internal code: false means fall back to Escape.
+  function closeChatOnly() {
+    try {
+      const { require } = window.wrappedJSObject;
+      const chats = require("WAWebCollections").Chat.getModelsArray();
+      for (let i = 0; i < chats.length; i++) {
+        if (!chats[i].active) continue;
+        require("WAWebCmd").Cmd.closeChat(chats[i]);
+        return true;
+      }
+    } catch {
+      // Use Escape instead.
+    }
+    return false;
+  }
+
+  // The fallback: Escape has closed Archived, so put it back.
+  async function reopenArchived() {
+    if (archivedList()) return;
+    await sleep(150); // let our own history.back() land first
+    const button = document.querySelector('[data-testid="chatlist-panel-archived-button"]');
+    if (!button) return;
+    button.click();
+    await waitFor(archivedList, 1000, 50);
+  }
+
+  function closeChat(attempt = 1, fromArchive = Boolean(archivedList())) {
     // With the send screen open, Back only leaves that screen.
     const wasClear = chatIsOnTop() && !dialogOpen() && !middleDrawer();
-    pressEscape(document.querySelector("#main") || document.body);
+    if (!(attempt === 1 && fromArchive && wasClear && closeChatOnly())) {
+      pressEscape(document.querySelector("#main") || document.body);
+    }
     setTimeout(() => {
       // If something now covers the chat, it needs an answer: another Escape would dismiss it.
       if (chatHeader() && wasClear && chatIsOnTop() && !dialogOpen()) {
         // The first Escape may only have cancelled a reply; try once more.
-        if (attempt < 2) return closeChat(attempt + 1);
+        // Closing Archived uses up one Escape too.
+        if (attempt < (fromArchive ? 3 : 2)) return closeChat(attempt + 1, fromArchive);
         hiddenChat = chatTitle();
       }
       syncPane();
       ensureHistoryGuard();
+      if (fromArchive && !chatHeader()) reopenArchived();
     }, 400);
   }
 
   async function closeInfoAndChat() {
+    const fromArchive = Boolean(archivedList());
     ROOT.setAttribute("data-wa-mobile-skip-chat", "");
     try {
       if (infoCard()) {
@@ -118,6 +154,9 @@
         await waitFor(() => !infoCard(), 800, 40);
       }
       await sleep(120);
+      if (fromArchive && chatHeader() && closeChatOnly()) {
+        await waitFor(() => !chatHeader(), 500, 40);
+      }
       if (chatHeader()) {
         pressEscape(document.querySelector("#main") || document.body);
         if (!(await waitFor(() => !chatHeader(), 400, 40))) {
@@ -126,6 +165,10 @@
         }
       }
       if (chatHeader()) hiddenChat = chatTitle();
+      else if (fromArchive) {
+        syncPane();
+        await reopenArchived();
+      }
     } finally {
       ROOT.removeAttribute("data-wa-mobile-skip-chat");
       syncPane();
@@ -199,7 +242,6 @@
   }
 
   function syncPane() {
-    if (dpFetchActive) return;
     const open = Boolean(chatHeader());
     if (hiddenChat !== null && (!open || chatTitle() !== hiddenChat)) {
       hiddenChat = null;
@@ -447,6 +489,7 @@
       if (ignoringPopstate > 0) {
         ignoringPopstate--;
         e.stopImmediatePropagation();
+        setTimeout(syncLeftDrawerGuard, 0);
         return;
       }
       if (document.getElementById(AVATAR_FS_ID)) {
@@ -605,10 +648,6 @@
   // --- Chat avatar quick-preview dialog (like WhatsApp Android) ---
   const AVATAR_MODAL_ID = "wa-mobile-avatar-modal";
   const AVATAR_FS_ID = "wa-mobile-avatar-fullscreen";
-  const hqAvatarCache = new Map();
-  let dpFetchActive = false;
-  let dpFetchToken = 0;
-  let activeViewerImg = null;
   let modalHistoryGuard = false;
   let fsHistoryGuard = false;
   let waDialogHistoryGuard = false;
@@ -625,7 +664,9 @@
   }
 
   function syncLeftDrawerGuard() {
-    if (dpFetchActive) return;
+    // history.back() is not instant: pushing now would undo the wrong entry. The
+    // popstate handler calls this again once ours has arrived.
+    if (ignoringPopstate > 0) return;
     const open = Boolean(activeLeftDrawerBackBtn());
     if (open && !leftDrawerHistoryGuard) {
       leftDrawerHistoryGuard = true;
@@ -645,6 +686,8 @@
       (el) =>
         el.id !== AVATAR_MODAL_ID &&
         el.id !== AVATAR_FS_ID &&
+        // Info panels can be marked as dialogs (your own is); goBack() handles those.
+        !el.closest('[data-testid="drawer-right"]') &&
         el.getBoundingClientRect().width > 0
     );
     return els.length ? els[els.length - 1] : null;
@@ -659,7 +702,6 @@
   }
 
   function syncWaDialogGuard() {
-    if (dpFetchActive) return;
     const open = Boolean(activeWaDialog());
     if (open && !waDialogHistoryGuard) {
       waDialogHistoryGuard = true;
@@ -740,46 +782,9 @@
     return null;
   }
 
-  function findViewerOverlay(img) {
-    for (let el = img; el && el !== document.body; el = el.parentElement) {
-      const cs = getComputedStyle(el);
-      if (cs.position === "fixed" && (parseInt(cs.zIndex, 10) || 0) >= 400) {
-        return el;
-      }
-    }
-    return null;
-  }
-
-  async function blobImgToDataUrl(img) {
-    try {
-      const res = await fetch(img.src);
-      const blob = await res.blob();
-      return await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-    } catch {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-      return canvas.toDataURL("image/jpeg", 0.92);
-    }
-  }
-
-  function closeViewerIfOpen(viewerImg) {
-    const overlay = viewerImg ? findViewerOverlay(viewerImg) : null;
-    const closeBtn =
-      overlay && overlay.querySelector('button[aria-label="Close"], [role="button"][aria-label="Close"]');
-    if (closeBtn) closeBtn.click();
-    else if (viewerImg) pressEscape(viewerImg);
-  }
-
   function clickChatRow(row) {
     const target =
-      row.querySelector('[data-testid="cell-frame-container"] > div:nth-child(2)') ||
+      row.querySelector(':is([data-testid="cell-frame-container"], [data-testid="message-yourself-row"]) > div:nth-child(2)') ||
       row.querySelector("span[title]") ||
       row;
     target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
@@ -787,86 +792,42 @@
     target.click();
   }
 
-  async function fetchHqAvatar(row, thumbSrc, imgEl, token) {
-    if (!thumbSrc) return;
-    if (hqAvatarCache.has(thumbSrc)) {
-      imgEl.src = hqAvatarCache.get(thumbSrc);
-      return;
-    }
-
-    const cancelled = () => token !== dpFetchToken;
-    dpFetchActive = true;
-    ROOT.setAttribute("data-wa-mobile-fetching-dp", "");
-    let viewerImg = null;
-    let openedChat = false;
-    let openedDrawer = false;
-
-    try {
-      const prevBlobs = new Set(
-        [...document.querySelectorAll('img[src^="blob:"]')].map((i) => i.src)
-      );
-
-      // 1. Open chat via official path.
-      openedChat = true;
-      clickChatRow(row);
-      const infoBtn = await waitFor(() =>
-        document.querySelector('#main [data-testid="conversation-info-header-button"]')
-      );
-      if (!infoBtn || cancelled()) return;
-
-      // 2. Open Contact/Group Info drawer.
-      openedDrawer = true;
-      infoBtn.click();
-      const viewPhotoBtn = await waitFor(() =>
-        document.querySelector(
-          '[data-testid="drawer-right"] button[aria-label="View photo"], [data-testid="drawer-right"] [role="button"][aria-label="View photo"]'
-        )
-      );
-      if (!viewPhotoBtn || cancelled()) return;
-
-      // 3. Open official HQ photo viewer and grab the loaded blob image.
-      viewPhotoBtn.click();
-      viewerImg = await waitFor(() => {
-        for (const i of document.querySelectorAll('img[src^="blob:"]')) {
-          if (prevBlobs.has(i.src)) continue;
-          if (i.complete && i.naturalWidth >= 150) return i;
-        }
-        return null;
-      }, 5000);
-      activeViewerImg = viewerImg;
-      if (!viewerImg || cancelled()) return;
-
-      const dataUrl = await blobImgToDataUrl(viewerImg);
-      if (!dataUrl || cancelled()) return;
-
-      hqAvatarCache.set(thumbSrc, dataUrl);
-      if (imgEl.isConnected) imgEl.src = dataUrl;
-    } catch {
-      // Keep the thumbnail if anything fails.
-    } finally {
-      if (token === dpFetchToken) {
-        if (viewerImg) {
-          closeViewerIfOpen(viewerImg);
-          await sleep(120);
-        }
-        if (openedDrawer && infoCard()) {
-          closeInfoCard();
-          await waitFor(() => !infoCard(), 600, 50);
-          await sleep(100);
-        }
-        if (openedChat && chatHeader()) {
-          pressEscape(document.querySelector("#main") || document.body);
-          if (!(await waitFor(() => !chatHeader(), 400, 50))) {
-            pressEscape(document.querySelector("#main") || document.body);
-            await waitFor(() => !chatHeader(), 500, 50);
-          }
-        }
-        dpFetchActive = false;
-        activeViewerImg = null;
-        ROOT.removeAttribute("data-wa-mobile-fetching-dp");
-        syncPane();
+  // WhatsApp keeps each chat's full photo address in the page. Look up the one for the
+  // tapped thumbnail, so no chat has to be opened. This is WhatsApp's internal code:
+  // if it changes, the dialog keeps the thumbnail.
+  function fullPhotoUrl(thumbSrc) {
+    const path = (url) => {
+      try {
+        return new URL(url).pathname;
+      } catch {
+        return "";
       }
+    };
+    const wanted = path(thumbSrc);
+    if (!wanted) return "";
+    try {
+      const models = window.wrappedJSObject
+        .require("WAWebCollections")
+        .ProfilePicThumb.getModelsArray();
+      for (let i = 0; i < models.length; i++) {
+        const { previewEurl, eurl, img } = models[i];
+        if ([previewEurl, eurl, img].some((url) => url && path(url) === wanted)) return eurl || "";
+      }
+    } catch {
+      // Keep the thumbnail.
     }
+    return "";
+  }
+
+  // Swap the full photo in once it has loaded; a failed load leaves the thumbnail.
+  function loadFullPhoto(thumbSrc, imgEl) {
+    const url = fullPhotoUrl(thumbSrc);
+    if (!url) return;
+    const full = new Image();
+    full.onload = () => {
+      if (imgEl.isConnected) imgEl.src = url;
+    };
+    full.src = url;
   }
 
   function closeAvatarModal(keepBackground = false, fromPopstate = false) {
@@ -885,13 +846,6 @@
         ignoringPopstate++;
         history.back();
       }
-      if (activeViewerImg) {
-        closeViewerIfOpen(activeViewerImg);
-        activeViewerImg = null;
-      }
-      dpFetchToken++;
-      dpFetchActive = false;
-      ROOT.removeAttribute("data-wa-mobile-fetching-dp");
     } else {
       const toPop = (hadFs ? 1 : 0) + (hadModal && !fromPopstate ? 1 : 0);
       if (toPop > 0) {
@@ -934,7 +888,7 @@
     let imgEl = null;
     if (imgSrc) {
       imgEl = document.createElement("img");
-      imgEl.src = hqAvatarCache.get(imgSrc) || imgSrc;
+      imgEl.src = imgSrc;
       imgEl.alt = name || "";
       imgEl.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1004,13 +958,12 @@
       history.pushState({ waMobileModal: true }, "");
     }
 
-    if (imgEl && !hqAvatarCache.has(imgSrc)) {
-      const token = ++dpFetchToken;
-      fetchHqAvatar(row, imgSrc, imgEl, token);
-    }
+    if (imgEl) loadFullPhoto(imgSrc, imgEl);
   }
 
-  const AVATAR_HIT = '#pane-side [data-testid="cell-frame-container"] > div:first-child';
+  // Your own "(You)" row is marked differently from every other chat row.
+  const AVATAR_HIT =
+    CHAT_LISTS + ' :is([data-testid="cell-frame-container"], [data-testid="message-yourself-row"]):not([data-testid="chatlist-panel-archived-button"] *) > div:first-child';
   let avatarDown = null;
 
   // WhatsApp opens chats on pointerdown/mousedown, not just click. Stop those on the
@@ -1066,7 +1019,7 @@
     true
   );
 
-  // Close avatar viewer/preview on real user Escape (ignore our synthetic Escape in fetchHqAvatar).
+  // Close avatar viewer/preview on real user Escape, not the ones we send.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !e.isTrusted) return;
     if (document.getElementById(AVATAR_FS_ID)) closeAvatarFullscreen();

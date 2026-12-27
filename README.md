@@ -17,7 +17,8 @@ is not modified.
 - **Phone-sized** chat header, messages, albums, status viewer, send screen, settings,
   contact info, polls, and modal dialogs.
 - **Chat avatar preview:** tap a photo in the chat list for a quick-preview dialog that
-  loads the full-resolution photo silently in the background, opens it full-screen on
+  loads the
+  full-resolution photo without opening the chat, opens it full-screen on
   tap, and jumps straight to Contact Info (skipping the chat page on Back).
 - **Menus, popups, and emoji pickers** that would open off the side are moved back on screen.
 - **GIFs** auto-play and loop inside chats, and the GIF caption bar is full width and centered.

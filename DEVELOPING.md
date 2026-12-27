@@ -27,7 +27,6 @@
 | `data-wa-mobile-nav-hidden` | A bottom bar entry to hide |
 | `data-wa-mobile-inset` | A page section whose side margins are trimmed to 14px |
 | `data-wa-mobile-shift` | How far a popup was moved to fit |
-| `data-wa-mobile-fetching-dp` on `<html>` | Hides `#app` while fetching an HQ profile photo behind the avatar dialog |
 | `data-wa-mobile-skip-chat` on `<html>` | Hides `#main` while closing avatar-opened Contact Info straight back to the list |
 
 **Drawers.** WhatsApp puts most other screens in drawers beside the chat:
@@ -50,12 +49,16 @@ Back closes the full-screen avatar viewer, avatar dialog, or any open WhatsApp
 opened from the avatar dialog's Info button, closing it skips the chat page and returns
 straight to the chat list.
 
-**Avatar preview & HQ DP.** Tapping a chat row's avatar in the list intercepts
+**Back from Archived.** With Archived open, Escape closes it before the chat, so
+`closeChatOnly()` uses WhatsApp's internal `WAWebCmd.closeChat` instead. If that fails,
+Back falls back to Escape and `reopenArchived()`.
+
+**Avatar preview.** Tapping a chat row's avatar in the main or Archived list intercepts
 `pointerdown`/`mousedown`/`pointerup`/`mouseup`/`click` (without blocking scroll) and
-opens `#wa-mobile-avatar-modal` immediately with the thumbnail. In the background (with
-`#app` hidden by `opacity: 0`), `fetchHqAvatar()` opens the chat, Contact Info, and the
-official **View photo** viewer, caches the loaded `blob:` image as a `data:` URL, swaps
-it into the dialog, and cleans up. Tapping the image opens `#wa-mobile-avatar-fullscreen`.
+opens `#wa-mobile-avatar-modal` immediately with the thumbnail. `fullPhotoUrl()` then
+reads that one chat's full photo address from WhatsApp's internal `ProfilePicThumb`
+collection, and it is swapped in once loaded. No chat is opened. If WhatsApp renames
+that module, the thumbnail stays. Tapping the image opens `#wa-mobile-avatar-fullscreen`.
 
 **GIFs & Camera.** `syncGifs()` marks chat GIF `<video>` elements `muted`, `loop`,
 `playsInline`, `autoplay` and calls `.play()` once per `src` so they do not stay black on
@@ -90,7 +93,7 @@ WhatsApp's dark theme.
 | Text status default font size (`32px`) | Verified on the phone |
 | New chat `Phone number` row above `Message yourself` | Verified on the phone |
 | Sent/received GIF auto-play & loop | Verified on the phone |
-| Avatar quick-preview dialog, silent HQ DP (`640×640`), full-screen viewer, Back & Info flow | Working on the phone |
+| Avatar quick-preview dialog, full-size photo without opening the chat, full-screen viewer, Back & Info flow | Working on the phone |
 | Device Back for WhatsApp modals (without backing underlying page) | Working on the phone |
 | Back that waits for WhatsApp's questions | Tested on a mock page, needs checking on the phone |
 | Keyboard only on tap, paperclip menu | Tested on a mock page, needs checking on the phone |
