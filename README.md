@@ -12,9 +12,15 @@ is not modified.
 
 ## Screenshots
 
-| Chat list | Chat | Photo preview | Settings |
-| :---: | :---: | :---: | :---: |
-| <img src="screenshots/4-chat-list.jpg" width="200" alt="Chat list"> | <img src="screenshots/1-chat.jpg" width="200" alt="Chat"> | <img src="screenshots/2-avatar-preview.jpg" width="200" alt="Photo preview"> | <img src="screenshots/3-settings.jpg" width="200" alt="Settings"> |
+<p align="center">
+  <img src="screenshots/4-chat-list.jpg" width="48%" alt="Chat list">
+  <img src="screenshots/1-chat.jpg" width="48%" alt="Chat">
+</p>
+
+<p align="center">
+  <img src="screenshots/2-avatar-preview.jpg" width="48%" alt="Photo preview">
+  <img src="screenshots/3-settings.jpg" width="48%" alt="Settings">
+</p>
 
 ## What it does
 
