@@ -363,6 +363,8 @@ html[data-wa-mobile-pane="chat"] #main {
   width: 100vw !important;
   min-width: 0 !important;
   max-width: 100vw !important;
+  justify-content: center !important;
+  align-items: center !important;
   box-sizing: border-box !important;
 }
 
@@ -945,10 +947,10 @@ html[data-wa-mobile-fetching-dp] #app {
   margin-right: 0 !important;
 }
 
-/* GIF/video preview container in send screen: drop large desktop margins */
+/* GIF/video preview container in send screen: align video flush with its frame */
 [data-testid="drawer-middle"] div:has(> video),
 [data-testid="drawer-middle"] div:has(> div > video) {
-  margin: 4px !important;
+  margin: 0 !important;
   padding: 0 !important;
   max-width: 100% !important;
   box-sizing: border-box !important;

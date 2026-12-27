@@ -468,6 +468,15 @@
         closeWaDialog(waDialog);
         return;
       }
+      const leftBack = activeLeftDrawerBackBtn();
+      if (leftBack) {
+        leftDrawerHistoryGuard = false;
+        e.stopImmediatePropagation();
+        leftBack.click();
+        // If another sub-page with a Back button is still open, re-arm the guard.
+        setTimeout(syncLeftDrawerGuard, 150);
+        return;
+      }
       if (pane !== "chat") return; // our own history.back() above
       historyGuard = false;
       ensureHistoryGuard(); // so a quick second Back does not leave WhatsApp
@@ -604,7 +613,30 @@
   let modalHistoryGuard = false;
   let fsHistoryGuard = false;
   let waDialogHistoryGuard = false;
+  let leftDrawerHistoryGuard = false;
   let ignoringPopstate = 0;
+
+  function activeLeftDrawerBackBtn() {
+    if (pane !== "list") return null;
+    const dl = leftDrawer();
+    if (!dl) return null;
+    return dl.querySelector(
+      'header button[aria-label="Back"], header [role="button"][aria-label="Back"]'
+    );
+  }
+
+  function syncLeftDrawerGuard() {
+    if (dpFetchActive) return;
+    const open = Boolean(activeLeftDrawerBackBtn());
+    if (open && !leftDrawerHistoryGuard) {
+      leftDrawerHistoryGuard = true;
+      history.pushState({ waMobileLeft: true }, "");
+    } else if (!open && leftDrawerHistoryGuard) {
+      leftDrawerHistoryGuard = false;
+      ignoringPopstate++;
+      history.back();
+    }
+  }
 
   // Any visible WhatsApp modal dialog (excluding our own avatar modal/fullscreen).
   function activeWaDialog() {
@@ -1061,6 +1093,7 @@
   syncNewChatDialpad();
   syncCameraSwitch();
   syncWaDialogGuard();
+  syncLeftDrawerGuard();
   scheduleLayoutFixes();
 
   new MutationObserver(() => {
@@ -1070,6 +1103,7 @@
     syncNewChatDialpad();
     syncCameraSwitch();
     syncWaDialogGuard();
+    syncLeftDrawerGuard();
     if (TOUCH) quietTextBoxes();
     scheduleLayoutFixes();
   }).observe(document.body, {
