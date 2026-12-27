@@ -1,0 +1,9 @@
+# Built by build.py
+*.xpi
+
+# Separate third-party project (GPL-3.0) with its own git history
+/WaEnhancer/
+
+node_modules/
+__pycache__/
+.DS_Store

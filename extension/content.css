@@ -1,0 +1,568 @@
+/* WhatsApp Web Mobile — v0.19 */
+
+html,
+body,
+#app,
+#app > div,
+div[data-testid="wa-web-main-screen"] {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  min-width: 0 !important;
+  overflow-x: hidden !important;
+}
+
+div[data-testid="wa-web-main-screen"] > div {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+/* Clear desktop min-width on all panes and drawers */
+div[data-testid="wa-web-main-screen"] > div > div,
+div[data-testid="drawer-left"],
+div[data-testid="drawer-middle"],
+div[data-testid="drawer-right"],
+div[data-testid="drawer-fullscreen"],
+#side,
+#side > *,
+#pane-side,
+#main,
+#main > * {
+  min-width: 0 !important;
+  max-width: 100vw !important;
+}
+
+/* --- LIST PANE: full-width chat list on top + horizontal nav rail at bottom --- */
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > div:has(> #side) {
+  order: 1 !important;
+  flex: 1 1 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > div:has(> #side) > header[data-testid="chatlist-header"],
+html[data-wa-mobile-pane="list"] #side {
+  width: 100% !important;
+  max-width: 100vw !important;
+  min-width: 0 !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > div:has(> #main),
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > div:has(> [data-testid="intro-panel"]) {
+  display: none !important;
+}
+
+/* Let the chat list fill the space between its header and the bottom bar */
+html[data-wa-mobile-pane="list"] #side,
+html[data-wa-mobile-pane="list"] #pane-side {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+}
+
+/* Line everything in the list up 14px from the screen edges (desktop: 20-24px) */
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > div:has(> #side) {
+  padding: 0 !important;
+}
+
+div:has(> #side) > header[data-testid="chatlist-header"] > header,
+#side [data-testid="chat-list-search-container"],
+#side [data-testid="chat_list_filters_row"] {
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
+div:has(> #side) > header[data-testid="chatlist-header"] > header > div,
+#side [data-testid="chat-list-search-container"] > div {
+  flex: 1 1 auto !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* Chat rows carry their own inner spacing, so widen the list past the edges instead */
+#pane-side {
+  overflow-x: hidden !important;
+}
+
+#pane-side > * {
+  width: auto !important;
+  max-width: none !important;
+  margin-left: -9px !important;
+  margin-right: -11px !important;
+}
+
+/* Turn the left vertical icon rail into a compact bottom navigation bar */
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] {
+  order: 2 !important;
+  flex: 0 0 54px !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 54px !important;
+  min-width: 0 !important;
+  min-height: 54px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-around !important;
+  padding: 0 8px !important;
+  border-right: none !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] > div {
+  display: flex !important;
+  flex-direction: row !important;
+  width: 100% !important;
+  height: 100% !important;
+  align-items: center !important;
+  justify-content: space-around !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] > div > div {
+  display: flex !important;
+  flex-direction: row !important;
+  width: auto !important;
+  height: auto !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] > div > div > div {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] hr {
+  display: none !important;
+}
+
+/* Entries removed from the bar (marked by content.js; see HIDDEN_NAV) */
+header[data-testid="chatlist-header"] [data-wa-mobile-nav-hidden] {
+  display: none !important;
+}
+
+/* Spread what is left evenly, ignoring WhatsApp's top/bottom grouping */
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] > div > div:is([data-testid="navbar-primary-section"], [data-testid="navbar-footer-section"]),
+html[data-wa-mobile-pane="list"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"] > div > div:is([data-testid="navbar-primary-section"], [data-testid="navbar-footer-section"]) > div {
+  display: contents !important;
+}
+
+/* --- DRAWERS: settings/status/new chat (left, middle, fullscreen), contact info (right) --- */
+/* A closed drawer is only empty spans; it must not take space or draw borders */
+div:is([data-testid="drawer-left"], [data-testid="drawer-middle"], [data-testid="drawer-right"], [data-testid="drawer-fullscreen"]):not(:has(span > *)) {
+  display: none !important;
+}
+
+/* An open drawer covers the screen, leaving the bottom bar visible in list mode */
+div[data-testid="drawer-left"],
+div[data-testid="drawer-middle"],
+div[data-testid="drawer-right"],
+div[data-testid="drawer-fullscreen"] {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: auto !important;
+  margin: 0 !important;
+  border: none !important;
+}
+
+html[data-wa-mobile-pane="list"] div[data-testid="drawer-left"],
+html[data-wa-mobile-pane="list"] div[data-testid="drawer-middle"],
+html[data-wa-mobile-pane="list"] div[data-testid="drawer-fullscreen"] {
+  bottom: 54px !important;
+}
+
+/* The list pane is z-index 200 and the chat pane 100 (and wins ties via `order`) */
+div[data-testid="drawer-right"] {
+  z-index: 250 !important;
+}
+
+/* Status, Channels etc. stay open beside a chat on desktop; here the chat goes on top,
+   unless the drawer was opened from the chat itself (content.js sets left-on-top) */
+html[data-wa-mobile-pane="chat"]:not([data-wa-mobile-left-on-top]) div[data-testid="drawer-left"] {
+  display: none !important;
+}
+
+/* With both open, the middle one is the desktop detail column; keep the list on top.
+   Not when it holds the send screen for photos, videos and documents */
+div[data-testid="drawer-left"]:has(span > *) + div[data-testid="drawer-middle"]:not(:has([data-testid^="media-editor"], [data-testid^="media-caption"])) {
+  display: none !important;
+}
+
+/* --- CHAT PANE: full-width active conversation --- */
+html[data-wa-mobile-pane="chat"] div[data-testid="wa-web-main-screen"] > div > header[data-testid="chatlist-header"],
+html[data-wa-mobile-pane="chat"] div[data-testid="wa-web-main-screen"] > div > div:has(> #side) {
+  display: none !important;
+}
+
+html[data-wa-mobile-pane="chat"] div[data-testid="wa-web-main-screen"] > div > div:has(> #main) {
+  order: 1 !important;
+  flex: 1 1 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  min-width: 0 !important;
+  display: flex !important;
+}
+
+html[data-wa-mobile-pane="chat"] #main {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  min-width: 0 !important;
+  flex: 1 1 0 !important;
+}
+
+/* --- PAGE MARGINS (settings, status, new chat, contact info): 14px, like the chat list --- */
+/* Full-width sections with a larger inset are marked by content.js (trimInsets) */
+[data-wa-mobile-inset~="left"] {
+  margin-left: 0 !important;
+  padding-left: 14px !important;
+}
+
+[data-wa-mobile-inset~="right"] {
+  margin-right: 0 !important;
+  padding-right: 14px !important;
+}
+
+/* Page headers: with a back button, then without one */
+:is([data-testid="drawer-left"], [data-testid="drawer-right"]) header {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+
+:is([data-testid="drawer-left"], [data-testid="drawer-right"]) header:has(> div > [data-testid^="drawer-title"]:first-child) {
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
+/* Settings lists */
+[data-testid="drawer-left"] [data-testid="menu-controller-focus-receiver"][role="listbox"] {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* The icon sits 19px inside its row, so -5px puts it at 14px */
+[data-testid="me-tab-drawer"] [role="listbox"] button > [data-testid="cell-frame-container"] > div {
+  margin-left: -5px !important;
+  margin-right: 14px !important;
+}
+
+[data-testid$="-settings-drawer"] [data-testid="cell-frame-container"] > div > div:first-child {
+  padding-left: 14px !important;
+}
+
+/* New chat: photos sit 13px inside their row */
+[data-testid="new-chat-drawer"] [role="listitem"] :is([data-testid="cell-frame-container"], [data-testid="message-yourself-row"]),
+[data-testid="new-chat-drawer"] div:has(> div > [data-testid="new-chat-drawer-new-group-cell"]) {
+  margin-left: 1px !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+[data-testid="new-chat-drawer"] [data-testid="section-header"] {
+  padding-left: 14px !important;
+}
+
+/* Status list: photos sit 19px inside their row */
+[data-testid="status-drawer"] [data-testid="status-header"] {
+  margin-left: 5px !important;
+  margin-right: 5px !important;
+}
+
+[data-testid="status-list-drawer"] [role="listitem"] > div {
+  margin-left: -5px !important;
+}
+
+[data-testid="status-list-drawer"] [data-testid$="section-header"] {
+  padding-left: 19px !important;
+}
+
+/* Contact and group info action rows */
+[data-testid="drawer-right"] section [data-testid^="li-"][role="button"] {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* --- MESSAGES: trim desktop side margins and keep wide media on screen --- */
+#main div:has(> [data-testid="msg-container"]),
+#main [data-testid="image-album"] {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+}
+
+/* Group chats: only message clusters with a sender photo keep a left gutter */
+#main div:has(> div > div > div > [data-testid="group-chat-profile-picture"]) :is(div:has(> [data-testid="msg-container"]), [data-testid="image-album"]) {
+  padding-left: 40px !important;
+}
+
+/* The 28px photo is pinned at left: 22px on desktop; move it into that gutter */
+#main div:has(> div > div > [data-testid="group-chat-profile-picture"]) {
+  left: 4px !important;
+}
+
+#main [data-testid="msg-container"] {
+  flex-shrink: 1 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#main [data-testid="msg-container"] > div,
+#main [data-testid="msg-container"] > div > div,
+#main [data-testid="msg-container"] :is([style^="width"], [style*=" width:"], img, video) {
+  max-width: 100% !important;
+}
+
+/* Albums are a fixed 336px, two-column grid. "media-album" has one time for the whole
+   album; "image-album" has one per photo and is its own row, without a msg-container */
+#main [data-testid="media-album"] {
+  width: 100% !important;
+  max-width: 336px !important;
+}
+
+#main [data-testid="image-album"] > div {
+  width: min(336px, 100%) !important;
+}
+
+#main [data-testid="image-album"] > div > div:has(> div > [data-testid="media-album-grid-cell"]) {
+  box-sizing: border-box !important;
+  width: auto !important;
+  max-width: 100% !important;
+}
+
+#main [data-testid="image-album"] :is([style^="width"], [style*=" width:"], img, video) {
+  max-width: 100% !important;
+}
+
+#main div:has(> [data-testid="media-album-grid-cell"]) {
+  width: auto !important;
+  max-width: 100% !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+#main [data-testid="media-album-grid-cell"] {
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* --- POPUPS: WhatsApp sizes and places these for a desktop window --- */
+/* "Who reacted" list (375px wide) */
+div:has(> div > div > [data-testid="reaction-count-header"]) {
+  left: 12px !important;
+  right: 12px !important;
+  width: auto !important;
+}
+
+div:has(> div > div > [data-testid="reaction-count-header"]) div {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+/* Emoji / GIF / sticker panel (560px wide) */
+#expressions-panel-container [role="application"]:has([data-testid="expressions-panel"]) {
+  left: 6px !important;
+  right: 6px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+#expressions-panel-container [data-testid="expressions-panel"] {
+  width: 100% !important;
+}
+
+/* Let all the category tabs share the narrower width */
+#expressions-panel-container [data-testid="menu-tab-marker"] ~ button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* --- STATUS VIEWER --- */
+/* Progress bars: full width, above the buttons (desktop: fixed 500px) */
+[data-testid="status-player-uie"] div:has(> [data-testid="status-progress-bar-segment"]) {
+  left: 4px !important;
+  right: 4px !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 5px 0 0 !important;
+}
+
+/* Photo, name and time sit between WhatsApp's own Back and X buttons */
+[data-testid="status-player-uie"] div:has(> div > [data-testid="status-player-contact-name"]) {
+  top: 8px !important;
+  left: 64px !important;
+  right: 54px !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+[data-testid="status-player-uie"] div:has(> div > [data-testid="status-player-contact-name"]) > div:has(> [data-testid="status-player-contact-name"]) {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+[data-testid="status-player-uie"] :is([data-testid="status-player-contact-name"], [data-testid="status-player-timestamp"]) {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+/* Remaining controls (off screen on desktop layout) go under the X */
+[data-testid="status-player-uie"] div:has(> div > [data-testid="status-player-contact-name"]) > div:not(:first-child):not(:has([data-testid="status-player-contact-name"])) {
+  position: absolute !important;
+  top: 46px !important;
+  right: -50px !important;
+  margin: 0 !important;
+}
+
+[data-testid="status-player-uie"] div:has(> div > [data-testid="status-player-contact-name"]) > div:not(:first-child):not(:has([data-testid="status-player-contact-name"])) > div > div {
+  gap: 0 !important;
+}
+
+/* Reply bar: every button on screen, text box takes what is left */
+[data-testid="status-player-uie"] div:has(> div > div > [data-testid="status-reshare-button"]) {
+  left: 4px !important;
+  right: 4px !important;
+}
+
+[data-testid="status-player-uie"] div:has(> [data-testid="status-reshare-button"]) {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+
+[data-testid="status-player-uie"] div:has(> div > [data-testid="compose-btn-emoji"]) {
+  flex: 0 0 auto !important;
+  padding-right: 6px !important;
+}
+
+[data-testid="status-player-uie"] div:has(> [data-testid="compose-btn-emoji"]) {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+[data-testid="status-player-uie"] div:has(> div > div > [data-testid="rich-text-input-body"]) {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+
+[data-testid="status-player-uie"] [data-testid="status-reshare-button"] {
+  margin-left: 6px !important;
+}
+
+[data-testid="status-player-uie"] [data-testid="status_like_toggle_button"] {
+  margin-left: 4px !important;
+  margin-right: 0 !important;
+}
+
+/* No room for these beside the text; the emoji button does the same job */
+[data-testid="status-player-uie"] [data-testid^="status-inline-quick-reply"] {
+  display: none !important;
+}
+
+/* --- SEND SCREEN (photo, video, document) --- */
+/* Close, edit tools and copy/download do not fit side by side: one row that scrolls */
+[data-testid="drawer-middle"] div:has(> [data-testid="media-editor-header-tools"]) {
+  flex-wrap: nowrap !important;
+  min-height: 0 !important;
+  padding: 2px 4px !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+}
+
+[data-testid="drawer-middle"] div:has(> [data-testid="media-editor-header-tools"]) > * {
+  flex: 0 0 auto !important;
+}
+
+[data-testid="drawer-middle"] [data-testid="media-editor-header-tools"] > div {
+  gap: 0 !important;
+}
+
+/* Photo, caption row and bottom row: give the space to the photo */
+[data-testid="drawer-middle"] div:has(> [data-testid="media-editor-canvas"]) {
+  margin: 4px !important;
+}
+
+[data-testid="drawer-middle"] div:has(> [data-testid="media-editor-canvas"]) + div {
+  min-height: 0 !important;
+  padding: 4px 0 !important;
+}
+
+[data-testid="drawer-middle"] div:has(> div > [data-testid="media-editor-canvas"]) + div {
+  flex: 0 0 auto !important;
+  padding: 4px 12px !important;
+}
+
+[data-testid="drawer-middle"] div:has(> div > [data-testid="media-editor-canvas"]) + div > div:first-child {
+  margin: 0 8px 0 0 !important;
+}
+
+/* Caption box (desktop: 80px margins) */
+[data-testid="drawer-middle"] div:has(> [data-testid="media-editor-canvas"]) + div > div > div {
+  margin-left: 12px !important;
+  margin-right: 12px !important;
+}
+
+/* --- CHAT HEADER: give the name the space desktop spends on padding and gaps --- */
+#main header[data-testid="conversation-header"] {
+  padding: 0 4px !important;
+}
+
+#main [data-testid="conversation-info-header"] {
+  margin: 0 !important;
+  padding: 0 8px 0 0 !important;
+}
+
+#main [data-testid="conversation-info-header"] > div:has(> [data-testid="conversation-header-avatar"]) {
+  padding-right: 10px !important;
+}
+
+/* Search/menu buttons: keep their 40px tap size, drop the 16px between them */
+#main header[data-testid="conversation-header"] > div:not([data-testid]) > div {
+  gap: 0 !important;
+}
+
+#main header[data-testid="conversation-header"] > div:not([data-testid]) > div > div {
+  margin-left: 0 !important;
+}
+
+/* Mobile Back button injected into #main header */
+#wa-mobile-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+#wa-mobile-back-btn:active {
+  background: rgba(128, 128, 128, 0.2);
+}
+
+#wa-mobile-back-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}

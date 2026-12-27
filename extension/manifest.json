@@ -1,0 +1,48 @@
+{
+  "manifest_version": 2,
+  "name": "WhatsApp Web Mobile",
+  "version": "0.1.19",
+  "description": "Mobile-first, one-handed single-pane UI layer for web.whatsapp.com in Firefox.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "wa-web-mobile@local",
+      "strict_min_version": "115.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "https://web.whatsapp.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "desktop-ua.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
