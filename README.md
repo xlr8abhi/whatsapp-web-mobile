@@ -1,3 +1,5 @@
+<img src="extension/app-icon.png" width="96" alt="PocketChat icon">
+
 # PocketChat for WhatsApp Web
 
 A Firefox extension that turns `https://web.whatsapp.com/` into a one-handed phone
@@ -7,6 +9,12 @@ WhatsApp Web is built for computers: a chat list and a chat side by side. This e
 reshapes that page with CSS and JavaScript. It runs on a normal Linked Device session, so
 WhatsApp's own web app still does the encryption, login, media and sync. The Android app
 is not modified.
+
+## Screenshots
+
+| Chat list | Chat | Photo preview | Settings |
+| :---: | :---: | :---: | :---: |
+| <img src="screenshots/4-chat-list.jpg" width="200" alt="Chat list"> | <img src="screenshots/1-chat.jpg" width="200" alt="Chat"> | <img src="screenshots/2-avatar-preview.jpg" width="200" alt="Photo preview"> | <img src="screenshots/3-settings.jpg" width="200" alt="Settings"> |
 
 ## What it does
 
